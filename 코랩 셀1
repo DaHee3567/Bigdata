@@ -1,0 +1,73 @@
+import os, re, json, zipfile
+import numpy as np
+import pandas as pd
+from collections import Counter, defaultdict
+
+TUNNEL = ['21_162711_221011', '21_163531_221011', '22_070602_221019', '22_070722_221019',
+          '22_071202_221019', '22_071542_221019', '22_071602_221019', '22_071622_221019',
+          '22_071802_221019', '22_071922_221019', '22_072602_221019', '22_072622_221019',
+          '22_072942_221019', '22_073902_221019', '22_074102_221019']
+GROUP_GT = {'vehicle': '차량', 'truck': '차량', 'bus': '차량', 'schoolBus': '차량',
+            'policeCar': '차량', 'ambulance': '차량', 'otherCar': '차량',
+            'pedestrian': '사람', 'rider': '사람'}
+GROUP_YOLO = {'car': '차량', 'truck': '차량', 'bus': '차량', 'person': '사람'}
+CONF, MIN_SIDE, IOU_T = 0.25, 30, 0.5
+RAIN_PER_SCENE = 15
+
+def to_box(a):
+    p = a.get('polygon')
+    if p:
+        return [min(p[0::2]), min(p[1::2]), max(p[0::2]), max(p[1::2])]
+    return a.get('bbox')
+
+def iou(a, b):
+    ix = max(0, min(a[2], b[2]) - max(a[0], b[0]))
+    iy = max(0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = ix * iy
+    u = (a[2]-a[0])*(a[3]-a[1]) + (b[2]-b[0])*(b[3]-b[1]) - inter
+    return inter / u if u > 0 else 0
+
+by_scene = defaultdict(list)
+with zipfile.ZipFile('/content/VL.zip') as z:
+    for n in z.namelist():
+        parts = n.replace('\\', '/').split('/')
+        if not n.lower().endswith('.json') or '2D' not in parts:
+            continue
+        d = json.loads(z.read(n).decode('utf-8'))
+        env = d.get('Environment_meta', {})
+        weather, hour = env.get('weather'), str(env.get('time', ''))[:2]
+        stem = os.path.splitext(parts[-1])[0]
+        scene = re.search(r'(\d\d_\d{6}_\d{6})', stem).group(1)
+        if scene in TUNNEL:
+            continue
+        if weather == '맑음' and hour in ('07', '16'):
+            tag = 'clear'
+        elif weather == '비' and hour in ('08', '13', '14'):
+            tag = 'rain'
+        else:
+            continue
+        gt = []
+        for a in d['annotations']:
+            g = GROUP_GT.get(a['class'])
+            b = to_box(a) if g else None
+            if b and (b[2]-b[0]) >= MIN_SIDE and (b[3]-b[1]) >= MIN_SIDE:
+                gt.append((g, b))
+        by_scene[(tag, scene)].append({'stem': stem, 'scene': scene, 'tag': tag, 'gt': gt})
+
+items = []
+for (tag, scene), lst in by_scene.items():
+    lst = sorted(lst, key=lambda x: x['stem'])
+    if tag == 'rain':
+        idx = sorted(set(np.linspace(0, len(lst) - 1, RAIN_PER_SCENE).round().astype(int)))
+        lst = [lst[i] for i in idx]
+    items += lst
+
+pd.DataFrame([{'file': it['stem'], 'tag': it['tag']} for it in items]).to_csv('/content/pick_list.csv', index=False)
+
+cnt = Counter()
+for it in items:
+    for g, _ in it['gt']:
+        cnt[(it['tag'], g)] += 1
+print('쓸 사진 수:', dict(Counter(it['tag'] for it in items)))
+print('장면 수:', dict(Counter(tag for (tag, _) in by_scene)))
+print('정답 개수:', dict(cnt))
