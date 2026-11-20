@@ -1,0 +1,54 @@
+!pip install -q ultralytics
+import glob, zipfile
+from ultralytics import YOLO
+
+for zp in glob.glob('/content/*.zip'):
+    if 'VL' in os.path.basename(zp):
+        continue
+    with zipfile.ZipFile(zp) as zf:
+        zf.extractall('/content/img')
+index = {os.path.basename(p): p for p in glob.glob('/content/img/**/*.jpg', recursive=True)}
+print('올라온 사진:', len(index))
+
+model = YOLO('yolov8n.pt')
+rows, missing = [], 0
+for i, it in enumerate(items):
+    path = index.get(it['stem'] + '.jpg')
+    if not path:
+        missing += 1
+        continue
+    r = model(path, verbose=False, conf=CONF)[0]
+    dets = []
+    for b in r.boxes:
+        g = GROUP_YOLO.get(r.names[int(b.cls)])
+        if g:
+            dets.append((g, float(b.conf), b.xyxy[0].tolist()))
+    for g in ('차량', '사람'):
+        G = [b for gg, b in it['gt'] if gg == g]
+        D = sorted([x for x in dets if x[0] == g], key=lambda x: -x[1])
+        used, tp = set(), 0
+        for _, _, box in D:
+            best, bi = 0, None
+            for k, gb in enumerate(G):
+                if k in used:
+                    continue
+                v = iou(box, gb)
+                if v > best:
+                    best, bi = v, k
+            if best >= IOU_T:
+                used.add(bi)
+                tp += 1
+        rows.append({'file': it['stem'], 'scene': it['scene'], 'weather': it['tag'],
+                     'group': g, 'gt': len(G), 'det': len(D), 'tp': tp})
+    if (i + 1) % 100 == 0:
+        print(i + 1, '/', len(items), '완료')
+
+R = pd.DataFrame(rows)
+R.to_csv('/content/scores_by_image.csv', index=False)
+S = R.groupby(['weather', 'group'])[['gt', 'det', 'tp']].sum()
+S['재현율'] = S['tp'] / S['gt']
+S['정밀도'] = S['tp'] / S['det']
+S['F1'] = 2 * S['재현율'] * S['정밀도'] / (S['재현율'] + S['정밀도'])
+S.to_csv('/content/summary.csv')
+print('못 찾은 사진:', missing)
+print(S.round(3))
