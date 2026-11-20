@@ -1,0 +1,12 @@
+worst = V.loc['rain'].sort_values('재현율').head(6)
+print(worst.round(3))
+
+import glob
+from PIL import Image
+fig, axes = plt.subplots(2, 3, figsize=(15, 6))
+for ax, scene in zip(axes.flat, worst.index):
+    f = sorted(glob.glob(f'/content/img/**/*{scene}*.jpg', recursive=True))[0]
+    ax.imshow(Image.open(f))
+    ax.set_title(f"{scene}  recall={worst.loc[scene, '재현율']:.2f}", fontsize=9)
+    ax.axis('off')
+plt.tight_layout(); plt.show()
