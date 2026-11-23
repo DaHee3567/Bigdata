@@ -28,6 +28,7 @@ rain = [
 
 start_time = pygame.time.get_ticks()
 show_result = False
+result_elapsed = 0
 
 
 def text(msg, x, y, color=WHITE, f=font):
@@ -178,35 +179,44 @@ def draw_result(elapsed):
     text("※ 시연용 임의 값이며 실제 실험 결과가 아닙니다.", 330, 520, ORANGE)
     text("R: 다시 시작     ESC: 종료", 440, 610)
 
-
 running = True
 
 while running:
     clock.tick(30)
-    elapsed = (pygame.time.get_ticks() - start_time) / 1000
+
+    if not show_result:
+        elapsed = (pygame.time.get_ticks() - start_time) / 1000
 
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             running = False
 
-        if event.type == pygame.KEYDOWN:
+        elif event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
                 running = False
+
             elif event.key == pygame.K_SPACE:
-                show_result = True
+                if not show_result:
+                    result_elapsed = elapsed
+                    show_result = True
+
             elif event.key == pygame.K_r:
                 start_time = pygame.time.get_ticks()
+                elapsed = 0
+                result_elapsed = 0
                 show_result = False
 
     if show_result:
-        draw_result(elapsed)
+        draw_result(result_elapsed)
     else:
         screen.fill(BG)
         text("RAINY DAY AUTONOMOUS DRIVING", 340, 20, WHITE, big)
         draw_panel(15, "기능 없음", False, elapsed)
         draw_panel(645, "기능 있음", True, elapsed)
-        text("SPACE: 결과 화면   R: 재시작   ESC: 종료",
-             400, 735, WHITE, small)
+        text(
+            "SPACE: 결과 화면   R: 재시작   ESC: 종료",
+            400, 735, WHITE, small
+        )
 
     pygame.display.flip()
 
