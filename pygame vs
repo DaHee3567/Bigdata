@@ -1,0 +1,214 @@
+
+import pygame
+import random
+import sys
+
+pygame.init()
+
+W, H = 1280, 760
+screen = pygame.display.set_mode((W, H))
+pygame.display.set_caption("Rainy Autonomous Driving Simulator")
+clock = pygame.time.Clock()
+
+font = pygame.font.SysFont("malgungothic", 20)
+small = pygame.font.SysFont("malgungothic", 15)
+big = pygame.font.SysFont("malgungothic", 30)
+
+BG = (22, 27, 34)
+WHITE = (240, 243, 247)
+GRAY = (90, 98, 108)
+GREEN = (55, 220, 125)
+ORANGE = (255, 165, 55)
+RED = (255, 75, 75)
+
+rain = [
+    [random.randint(0, W), random.randint(100, H), random.randint(5, 12)]
+    for _ in range(150)
+]
+
+start_time = pygame.time.get_ticks()
+show_result = False
+
+
+def text(msg, x, y, color=WHITE, f=font):
+    img = f.render(msg, True, color)
+    screen.blit(img, (x, y))
+
+
+def draw_car(x, y, color, width=44, height=72):
+    pygame.draw.rect(
+        screen, color,
+        (x - width // 2, y - height // 2, width, height),
+        border_radius=9
+    )
+    pygame.draw.rect(
+        screen, (205, 215, 225),
+        (x - width // 2 + 6, y - height // 2 + 10,
+         width - 12, 17),
+        border_radius=4
+    )
+    pygame.draw.rect(
+        screen, (255, 70, 70),
+        (x - width // 2 + 5, y + height // 2 - 10,
+         8, 5)
+    )
+    pygame.draw.rect(
+        screen, (255, 70, 70),
+        (x + width // 2 - 13, y + height // 2 - 10,
+         8, 5)
+    )
+
+
+def draw_panel(x, title, enabled, elapsed):
+    panel_w = 620
+    road_x = x + 45
+    road_y = 145
+    road_w = panel_w - 90
+    road_h = 490
+
+    pygame.draw.rect(
+        screen, (35, 41, 49),
+        (x, 85, panel_w, 645), border_radius=12
+    )
+    text(title, x + 20, 100, WHITE, big)
+
+    # Road
+    pygame.draw.rect(
+        screen, (65, 70, 76),
+        (road_x, road_y, road_w, road_h)
+    )
+
+    lane_w = road_w // 3
+    for i in (1, 2):
+        lx = road_x + i * lane_w
+        for yy in range(road_y, road_y + road_h, 45):
+            pygame.draw.rect(
+                screen, (220, 220, 210),
+                (lx - 2, yy, 4, 23)
+            )
+
+    # Own car and front car
+    center_x = road_x + road_w // 2
+    own_y = road_y + road_h - 65
+    front_y = road_y + 165
+
+    distance = max(5, 42 - int(elapsed * 2.5))
+    confidence = max(35, 96 - int(elapsed * 1.8))
+
+    # Simulated rain
+    for drop in rain:
+        rx, ry, speed = drop
+        if road_x < rx < road_x + road_w:
+            pygame.draw.line(
+                screen, (135, 165, 190),
+                (rx, ry), (rx - 3, ry + 10), 1
+            )
+            drop[1] += speed
+            if drop[1] > road_y + road_h:
+                drop[1] = road_y
+                drop[0] = random.randint(
+                    road_x, road_x + road_w
+                )
+
+    # Front vehicle
+    draw_car(center_x, front_y, (180, 185, 195))
+
+    # Own vehicle
+    draw_car(center_x, own_y, (55, 145, 245))
+
+    if enabled:
+        box_color = GREEN if confidence >= 65 else ORANGE
+        pygame.draw.rect(
+            screen, box_color,
+            (center_x - 34, front_y - 48, 68, 96), 3
+        )
+        text(
+            f"Car {confidence}%",
+            center_x - 50, front_y - 68,
+            box_color, small
+        )
+
+        if distance <= 20:
+            text("BRAKE!", center_x - 45, own_y - 85, RED)
+            pygame.draw.rect(
+                screen, RED,
+                (center_x - 35, own_y + 39, 70, 6)
+            )
+            if distance <= 10:
+                text("COLLISION!", center_x - 65, own_y - 120, RED)
+        elif confidence < 65:
+            text("인식 불안정", road_x + 12, road_y + 15, ORANGE)
+        else:
+            text("인식 정상", road_x + 12, road_y + 15, GREEN)
+    else:
+        text("객체 인식 기능 없음", road_x + 12, road_y + 15, ORANGE)
+        if distance <= 10:
+            text("충돌 위험!", center_x - 55, own_y - 100, RED)
+
+    # Information panel
+    info_y = 650
+    weather = "비"
+    text(f"날씨: {weather}", x + 20, info_y, WHITE, small)
+    text(
+        f"AI 인식 확률: {confidence if enabled else '--'}%",
+        x + 150, info_y, WHITE, small
+    )
+    text(
+        f"속도: {max(0, 50 - int(elapsed * 2))} km/h",
+        x + 20, info_y + 25, WHITE, small
+    )
+    text(
+        f"앞차 간격: {distance} m",
+        x + 250, info_y + 25, WHITE, small
+    )
+
+
+def draw_result(elapsed):
+    screen.fill(BG)
+    text("시뮬레이션 결과", 460, 100, WHITE, big)
+    text("비 오는 환경에서의 자율주행 비교", 400, 170)
+
+    text("기능 없음", 300, 280, ORANGE, big)
+    text("객체 인식 결과 표시 없음", 250, 335)
+
+    text("기능 있음", 750, 280, GREEN, big)
+    text("인식 박스 및 경고 시스템 적용", 680, 335)
+
+    text(f"실행 시간: {elapsed:.1f}초", 490, 440)
+    text("※ 시연용 임의 값이며 실제 실험 결과가 아닙니다.", 330, 520, ORANGE)
+    text("R: 다시 시작     ESC: 종료", 440, 610)
+
+
+running = True
+
+while running:
+    clock.tick(30)
+    elapsed = (pygame.time.get_ticks() - start_time) / 1000
+
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                running = False
+            elif event.key == pygame.K_SPACE:
+                show_result = True
+            elif event.key == pygame.K_r:
+                start_time = pygame.time.get_ticks()
+                show_result = False
+
+    if show_result:
+        draw_result(elapsed)
+    else:
+        screen.fill(BG)
+        text("RAINY DAY AUTONOMOUS DRIVING", 340, 20, WHITE, big)
+        draw_panel(15, "기능 없음", False, elapsed)
+        draw_panel(645, "기능 있음", True, elapsed)
+        text("SPACE: 결과 화면   R: 재시작   ESC: 종료",
+             400, 735, WHITE, small)
+
+    pygame.display.flip()
+
+pygame.quit()
+sys.exit()
